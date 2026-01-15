@@ -1,0 +1,15 @@
+{
+    "name": "yourname/webhook-tester",
+    "description": "Self-hosted webhook testing and inspection tool",
+    "type": "project",
+    "require": {
+        "php": ">=8.0",
+        "cboden/ratchet": "^0.4",
+        "rybakit/msgpack": "^0.9"
+    },
+    "autoload": {
+        "psr-4": {
+            "WebhookTester\\": "src/"
+        }
+    }
+}

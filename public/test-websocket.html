@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebSocket Test</title>
+    <style>
+        body {
+            font-family: monospace;
+            background: #1a1a1a;
+            color: #00ff00;
+            padding: 20px;
+        }
+
+        .log {
+            background: #000;
+            padding: 10px;
+            border: 1px solid #00ff00;
+            margin: 10px 0;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+
+        button {
+            background: #00ff00;
+            color: #000;
+            border: none;
+            padding: 10px 20px;
+            margin: 5px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        button:hover {
+            background: #00cc00;
+        }
+
+        .error {
+            color: #ff0000;
+        }
+
+        .success {
+            color: #00ff00;
+        }
+
+        .info {
+            color: #ffff00;
+        }
+    </style>
+</head>
+
+<body>
+    <h1>WebSocket Connection Test</h1>
+
+    <div>
+        <button onclick="connect()">Connect</button>
+        <button onclick="disconnect()">Disconnect</button>
+        <button onclick="sendText()">Send Text (JSON)</button>
+        <button onclick="sendBinary()">Send Binary (MessagePack)</button>
+        <button onclick="clearLog()">Clear Log</button>
+    </div>
+
+    <h2>Connection Log:</h2>
+    <div id="log" class="log"></div>
+
+    <script src="https://cdn.jsdelivr.net/npm/msgpack@1.0.3/lib/msgpack.min.js"></script>
+    <script>
+        const { encode, decode } = MessagePack;
+        let ws = null;
+
+        function log(message, type = 'info') {
+            const logDiv = document.getElementById('log');
+            const timestamp = new Date().toLocaleTimeString();
+            const className = type;
+            logDiv.innerHTML += `<div class="${className}">[${timestamp}] ${message}</div>`;
+            logDiv.scrollTop = logDiv.scrollHeight;
+        }
+
+        function clearLog() {
+            document.getElementById('log').innerHTML = '';
+        }
+
+        function connect() {
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                log('Already connected', 'info');
+                return;
+            }
+
+            log('Connecting to ws://localhost:8080...', 'info');
+
+            ws = new WebSocket('ws://localhost:8080');
+            ws.binaryType = 'arraybuffer';
+
+            ws.onopen = () => {
+                log('✓ Connected!', 'success');
+                log('Ready State: ' + ws.readyState, 'info');
+            };
+
+            ws.onmessage = (event) => {
+                log('Message received:', 'info');
+                log('  Type: ' + typeof event.data, 'info');
+                log('  Is ArrayBuffer: ' + (event.data instanceof ArrayBuffer), 'info');
+
+                if (event.data instanceof ArrayBuffer) {
+                    try {
+                        const data = decode(new Uint8Array(event.data));
+                        log('  Decoded (MessagePack): ' + JSON.stringify(data, null, 2), 'success');
+                    } catch (error) {
+                        log('  Failed to decode MessagePack: ' + error.message, 'error');
+                        log('  Raw bytes: ' + Array.from(new Uint8Array(event.data)).join(', '), 'info');
+                    }
+                } else if (typeof event.data === 'string') {
+                    log('  Text data: ' + event.data, 'success');
+                    try {
+                        const json = JSON.parse(event.data);
+                        log('  Parsed JSON: ' + JSON.stringify(json, null, 2), 'success');
+                    } catch (e) {
+                        log('  Not valid JSON', 'info');
+                    }
+                }
+            };
+
+            ws.onerror = (error) => {
+                log('✗ Error: ' + error, 'error');
+            };
+
+            ws.onclose = (event) => {
+                log('✗ Connection closed', 'error');
+                log('  Code: ' + event.code, 'info');
+                log('  Reason: ' + event.reason, 'info');
+                log('  Clean: ' + event.wasClean, 'info');
+            };
+        }
+
+        function disconnect() {
+            if (ws) {
+                log('Disconnecting...', 'info');
+                ws.close();
+                ws = null;
+            }
+        }
+
+        function sendText() {
+            if (!ws || ws.readyState !== WebSocket.OPEN) {
+                log('Not connected!', 'error');
+                return;
+            }
+
+            const message = {
+                type: 'ping',
+                timestamp: Date.now()
+            };
+
+            log('Sending text (JSON): ' + JSON.stringify(message), 'info');
+            ws.send(JSON.stringify(message));
+        }
+
+        function sendBinary() {
+            if (!ws || ws.readyState !== WebSocket.OPEN) {
+                log('Not connected!', 'error');
+                return;
+            }
+
+            const message = {
+                type: 'ping',
+                timestamp: Date.now()
+            };
+
+            log('Sending binary (MessagePack): ' + JSON.stringify(message), 'info');
+
+            try {
+                const encoded = encode(message);
+                log('  Encoded to ' + encoded.byteLength + ' bytes', 'info');
+                ws.send(encoded);
+            } catch (error) {
+                log('  Failed to encode: ' + error.message, 'error');
+            }
+        }
+
+        // Auto-connect on page load
+        window.onload = () => {
+            log('Page loaded. Click "Connect" to start.', 'info');
+        };
+    </script>
+</body>
+
+</html>
